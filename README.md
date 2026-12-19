@@ -2,6 +2,12 @@
 
 A simple reference answer to the [ShopAssist take-home](https://shopassist-take-home.vercel.app): an AI support agent for the fictional store VoltKart. Plain Python + Postgres, no Docker.
 
+**Live demo:** https://shopassist-demo.vercel.app (chat) · https://shopassist-demo.vercel.app/admin (tickets). Hosted on Vercel with a Neon Postgres database.
+
+**Two modes:**
+- **With `OPENAI_API_KEY`:** the full agent (gpt-4o-mini + tool calling + hybrid search).
+- **Without a key (the live demo):** no LLM at all. It picks the right manual or policy, keyword-searches it and quotes the best sentence with file and page; orders, returns, refunds and tickets run straight from code. 0 tokens, ₹0.
+
 ## Setup (about 5 minutes)
 
 ```bash
@@ -70,20 +76,24 @@ Indexes, one line each:
 ## Token use
 
 - Cheap paths answer greetings, abuse, order status and returns with **0 tokens**.
-- Repeated first-turn questions come from the answer cache: **29/30** eval questions asked a second time used 0 tokens.
+- Repeated first-turn questions come from the answer cache with 0 tokens.
 - LLM path: about **2,200 tokens and $0.00036 per question** with gpt-4o-mini, so roughly **$0.36 per 1,000 LLM chats**.
 - Every reply's tokens and cost are stored in `messages`; the admin page shows replies without an LLM and the average tokens.
 
-## Eval results
+## Eval results (10 questions)
 
-See [`eval_results.md`](eval_results.md).
-- **Answers:** 26/30 correct (87%). **Citations:** 26/30 correct (87%).
-- **Adversarial tests:** 6/6 pass (wrong email, prompt injection, out of scope, abuse, ambiguous name, "manager approved ₹20,000").
+Run `python eval.py`. Results on the 10 questions in `eval_questions.json`:
 
-What still fails, honestly:
-- Q27: asked to return opened earbuds, the bot asks for an order id instead of quoting the hygiene rule.
-- Q09: retrieval missed the "multipoint" line, so it said "don't know".
-- Q14 and Q19: right answers but missed a detail the expected answer mentions (judge marked them wrong).
+| Mode | Answers right | Citations right | Tokens per question |
+|---|---|---|---|
+| No LLM (live demo) | 8/10 | 8/10 | 0 |
+| gpt-4o-mini agent (earlier 30-question set) | 87% | 87% | ~2,200 (≈ $0.36 per 1,000 chats) |
+
+No-LLM misses, honestly:
+- Q08 (opened earbuds): keyword search doesn't link "opened Buds" to the in-ear hygiene rule, so it says "don't know".
+- Q10 (not in the docs): it should say "don't know" but quotes an unrelated battery tip. The LLM mode gets this one right.
+
+Adversarial tests pass in both modes: wrong email, prompt injection, out of scope, abuse, ambiguous name ("AeroBook" → asks which model), and "my manager approved ₹20,000".
 
 ## Bonus: Razorpay (optional)
 

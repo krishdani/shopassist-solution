@@ -1,0 +1,9 @@
+.venv
+.env
+.pytest_cache
+__pycache__
+tests
+eval.py
+eval_results.md
+load_data.py
+.env.local

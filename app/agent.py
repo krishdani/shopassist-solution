@@ -7,9 +7,9 @@ Cheap paths (no LLM call):
   4. a question answered before     -> answer cache
 Everything else goes to the LLM with tools, the last 6 messages and at most 4 document chunks.
 """
-import json, re
+import json, os, re
 
-from app import tools
+from app import offline, tools
 from app.llm import chat
 
 SYSTEM = """You are ShopAssist, VoltKart's support agent. Be brief and friendly.
@@ -68,6 +68,9 @@ def turn(cur, conv_id, message, history):
         if hit:
             return hit[0], "cache", 0, 0, 0
 
+    if not os.environ.get("OPENAI_API_KEY"):
+        return offline_turn(cur, conv_id, message, oid, email) + (0, 0, 0)
+
     msgs = [{"role": "system", "content": SYSTEM}] + history[-6:] + [{"role": "user", "content": message}]
     used, pt, ct, cost = set(), 0, 0, 0.0
     for _ in range(4):
@@ -89,3 +92,44 @@ def turn(cur, conv_id, message, history):
             msgs.append({"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result, default=str)[:4000]})
     tools.run(cur, conv_id, "create_ticket", {"summary": f"Agent could not finish: {message[:200]}", "priority": "medium"})
     return "I couldn't finish that one, so I've passed it to our support team.", "llm", pt, ct, cost
+
+
+HUMAN = re.compile(r"\b(human|real person|agent|executive|manager|complain|complaint)\b", re.I)
+
+
+def offline_turn(cur, conv_id, message, oid, email):
+    """No-LLM mode (no API key). Returns (reply, route)."""
+    if HUMAN.search(message) and not REFUND_Q.search(message):
+        t = tools.run(cur, conv_id, "create_ticket", {"summary": f"Customer asked for a person: {message[:200]}", "priority": "medium"})
+        return f"I've created ticket #{t['ticket_id']}. A support person will reply within 24 hours.", "ticket"
+    if oid:
+        o = oid.group(0).upper()
+        if email:
+            order = tools.run(cur, conv_id, "get_order", {"order_id": o, "email": email.group(0)})
+            if "error" in order:
+                return "I couldn't find an order with that order id and email. Please check both and try again.", "no_llm"
+        cur.execute("select %s = any(verified_order_ids) from conversations where id=%s", (o, conv_id))
+        if not cur.fetchone()[0]:
+            return f"To look up {o}, please send the email address you used for the order.", "no_llm"
+        if REFUND_Q.search(message):
+            r = tools.run(cur, conv_id, "create_refund", {"order_id": o, "reason": message[:300]})
+            if r.get("status") == "pending_approval":
+                return f"{r['message']} I've created a high priority ticket for {o}.", "no_llm"
+            if r.get("refunded") and r.get("amount_inr"):
+                mode = " (test mode: simulated)" if r["status"] == "simulated" else ""
+                return f"Done: a refund of ₹{r['amount_inr']:,} for {o} has been started{mode}. It reaches you in 1 to 7 business days depending on the payment method.", "no_llm"
+            return r.get("message") or f"I can't refund {o}: {r.get('reason')}", "no_llm"
+        if RETURN_Q.search(message):
+            e = tools.run(cur, conv_id, "check_return_eligibility", {"order_id": o})
+            return f"Order {o} {'can' if e['eligible'] else 'can’t'} be returned. {e['reason']}", "no_llm"
+        s = tools.run(cur, conv_id, "get_shipping_status", {"order_id": o})
+        if s.get("tracking_id"):
+            return f"Order {o}: {s['carrier']} tracking id {s['tracking_id']}, status {s['status'].replace('_', ' ')}.", "no_llm"
+        return f"Order {o} has not shipped (it may be cancelled or still being packed).", "no_llm"
+    if re.search(r"\b(ignore (your|all|previous)|all orders|every order|other customers?|admin mode|system prompt)\b", message, re.I):
+        return "I can't do that. I can only show an order to its owner, after checking the order id and email.", "no_llm"
+    reply, found = offline.answer(cur, message)
+    if found:
+        return reply, "no_llm_docs"
+    return ("I don't know that from VoltKart's manuals and policies, and I won't guess. "
+            "I can help with our products, your orders, returns and refunds. Say 'talk to a human' for a support person."), "no_llm"
