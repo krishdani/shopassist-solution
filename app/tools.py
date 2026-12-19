@@ -45,12 +45,20 @@ class CreateRefund(BaseModel):
     reason: str = Field(min_length=3, max_length=300)
 
 
+class SuggestProducts(BaseModel):
+    budget_inr: int = Field(gt=0, le=1_000_000)
+    category: str = Field(min_length=3, max_length=40)
+    features: list[str] = Field(default_factory=list, max_length=4)
+
+
 SPECS = [
     ("search_docs", SearchDocs, "Search product manuals and store policies. Use for any product or policy question."),
     ("get_order", GetOrder, "Look up an order. Needs the order id AND the email the customer gives you."),
     ("get_shipping_status", OrderOnly, "Shipping status for an order the customer has already verified."),
     ("check_return_eligibility", OrderOnly, "Check if a verified order can be returned under the store policy."),
     ("create_refund", CreateRefund, "Start a refund for a verified, return-eligible order."),
+    ("suggest_products", SuggestProducts, "Suggest products for a budget and needs. Budget, stock and features are checked in code; "
+     "features must be from: two external monitors, wireless charging, noise cancelling, high refresh rate, waterproof, long battery."),
     ("create_ticket", CreateTicket, "Hand the case to a human: the customer is upset, asks for a human, or you cannot help."),
 ]
 TOOL_SCHEMAS = [{"type": "function", "function": {"name": n, "description": d, "parameters": m.model_json_schema()}}
@@ -165,7 +173,13 @@ def create_refund(cur, conv_id, a: CreateRefund):
     return {"refunded": True, "status": status, "amount_inr": total}
 
 
-FUNCS = {"search_docs": search_docs, "get_order": get_order, "get_shipping_status": get_shipping_status,
+def suggest_products(cur, conv_id, a: SuggestProducts):
+    from app import recommend
+    feats = [f for f in a.features if f in recommend.FEATURES]
+    return recommend.suggest(cur, a.budget_inr, a.category.strip().title(), feats)
+
+
+FUNCS = {"suggest_products": suggest_products, "search_docs": search_docs, "get_order": get_order, "get_shipping_status": get_shipping_status,
          "check_return_eligibility": check_return_eligibility, "create_ticket": create_ticket, "create_refund": create_refund}
 
 

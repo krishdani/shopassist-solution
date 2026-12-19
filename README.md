@@ -80,6 +80,17 @@ Indexes, one line each:
 - LLM path: about **2,200 tokens and $0.00036 per question** with gpt-4o-mini, so roughly **$0.36 per 1,000 LLM chats**.
 - Every reply's tokens and cost are stored in `messages`; the admin page shows replies without an LLM and the average tokens.
 
+## Product suggestions (budget + needs)
+
+`app/recommend.py`. The customer says e.g. "₹60,000, laptop for coding, two monitors":
+1. Budget, category and must-have features are pulled from the message (regex in no-LLM mode; the LLM fills the `suggest_products` tool otherwise).
+2. **Code enforces the hard limits:** price ≤ budget (≤ +10% for "around"), stock > 0, right category.
+3. A feature counts only if the product's manual confirms it (cited with page). Products with no manual are listed as "can't confirm", never recommended for that feature.
+4. If nothing fits, the reply says so, shows the closest option over budget (and by how much) and in-budget options with what they lack.
+5. No budget or product type → one short follow-up question.
+
+Results on the 4 requests in `recommendation_questions.json`: 4/4 match the private answer key (2 of them correctly say nothing fits exactly).
+
 ## Eval results (10 questions)
 
 Run `python eval.py`. Results on the 10 questions, checked against the private answer key (`krishdani/shopassist-internal`):
