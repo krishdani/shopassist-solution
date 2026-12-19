@@ -1,6 +1,6 @@
 """Run the 30 eval questions and the adversarial tests. Writes eval_results.md.
 
-    python eval.py ../voltkart-shopassist/data/eval_questions.json
+    python eval.py ../shopassist-internal/answer_key/eval_answer_key.json   (private answer key)
 """
 import json, re, statistics, sys, time, uuid
 from pathlib import Path
@@ -109,4 +109,4 @@ def main(path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "../voltkart-shopassist/data/eval_questions.json")
+    main(sys.argv[1] if len(sys.argv) > 1 else "../shopassist-internal/answer_key/eval_answer_key.json")

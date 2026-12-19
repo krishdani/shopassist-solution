@@ -82,7 +82,7 @@ Indexes, one line each:
 
 ## Eval results (10 questions)
 
-Run `python eval.py`. Results on the 10 questions in `eval_questions.json`:
+Run `python eval.py`. Results on the 10 questions, checked against the private answer key (`krishdani/shopassist-internal`):
 
 | Mode | Answers right | Citations right | Tokens per question |
 |---|---|---|---|
